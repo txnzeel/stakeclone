@@ -1,7 +1,8 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/prisma/client.js';
 
-export { PrismaClient };
+// Models, enums and the Prisma namespace (TransactionClient, error classes, input types).
+export * from './generated/prisma/client.js';
 
 /** Create a Prisma client for the given connection string (defaults to DATABASE_URL). */
 export function createPrismaClient(connectionString = process.env.DATABASE_URL): PrismaClient {

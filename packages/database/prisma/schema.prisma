@@ -1,5 +1,6 @@
-// Stakeclone database schema.
-// No domain models yet: they are added once the application design is approved.
+// Verdant (Stakeclone) database schema.
+// All monetary values are play-money DEMO_CREDITS stored as BigInt minor units (1 credit = 100 units).
+// No real-money, payment-provider or crypto fields exist by design.
 
 generator client {
   provider     = "prisma-client"
@@ -9,4 +10,382 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- identity
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  SELF_EXCLUDED
+  CLOSED
+}
+
+model User {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  email        String        @unique
+  username     String        @unique
+  passwordHash String
+  role         Role          @default(USER)
+  status       AccountStatus @default(ACTIVE)
+  dateOfBirth  DateTime      @db.Date
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  lastLoginAt  DateTime?
+
+  sessions          Session[]
+  wallet            Wallet?
+  stats             UserStats?
+  ledger            LedgerEntry[]
+  rounds            GameRound[]
+  seeds             FairnessSeed[]
+  bets              SportsBet[]
+  notifications     Notification[]
+  achievements      UserAchievement[]
+  responsibleGaming ResponsibleGaming?
+  auditLogs         AuditLog[]        @relation("AuditActor")
+}
+
+model Session {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @db.Uuid
+  tokenHash  String   @unique
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  userAgent  String?
+  ip         String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------- wallet
+
+model Wallet {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @unique @db.Uuid
+  balance   BigInt   @default(0)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum LedgerType {
+  WELCOME_CREDIT
+  DEMO_DEPOSIT
+  DEMO_WITHDRAWAL
+  BET
+  PAYOUT
+  REFUND
+  ADMIN_ADJUSTMENT
+}
+
+/// Append-only audit trail of every balance change. amount is signed; balanceAfter is the wallet balance after it.
+model LedgerEntry {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  userId        String     @db.Uuid
+  type          LedgerType
+  amount        BigInt
+  balanceAfter  BigInt
+  referenceType String?
+  referenceId   String?
+  description   String
+  createdAt     DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([type, createdAt(sort: Desc)])
+  @@index([referenceType, referenceId])
+}
+
+model UserStats {
+  userId              String   @id @db.Uuid
+  totalWagered        BigInt   @default(0)
+  totalPayout         BigInt   @default(0)
+  betsCount           Int      @default(0)
+  winsCount           Int      @default(0)
+  biggestWin          BigInt   @default(0)
+  highestMultiplierBp Int      @default(0)
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([totalWagered(sort: Desc)])
+}
+
+// ---------------------------------------------------------------- casino
+
+enum GameType {
+  DICE
+  MINES
+  PLINKO
+  LIMBO
+  CRASH
+  ROULETTE
+  BLACKJACK
+  SLOTS
+}
+
+enum RoundStatus {
+  ACTIVE
+  WON
+  LOST
+  PUSH
+}
+
+/// Provably-fair seed pair. serverSeed stays secret until the user rotates it.
+model FairnessSeed {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  userId         String    @db.Uuid
+  serverSeed     String
+  serverSeedHash String
+  clientSeed     String
+  nonce          Int       @default(0)
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  revealedAt     DateTime?
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rounds GameRound[]
+
+  @@index([userId, active])
+}
+
+model GameRound {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  userId       String      @db.Uuid
+  game         GameType
+  status       RoundStatus
+  betAmount    BigInt
+  payout       BigInt      @default(0)
+  multiplierBp Int         @default(0)
+  params       Json
+  state        Json?
+  outcome      Json?
+  seedId       String      @db.Uuid
+  nonce        Int
+  createdAt    DateTime    @default(now())
+  settledAt    DateTime?
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seed FairnessSeed @relation(fields: [seedId], references: [id])
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, game, status])
+  @@index([game, createdAt(sort: Desc)])
+  @@index([payout(sort: Desc)])
+}
+
+model GameConfig {
+  game      GameType @id
+  enabled   Boolean  @default(true)
+  minBet    BigInt   @default(10)
+  maxBet    BigInt   @default(10000000)
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------- sportsbook (mock data)
+
+enum EventStatus {
+  SCHEDULED
+  LIVE
+  FINISHED
+  CANCELLED
+}
+
+enum SelectionStatus {
+  OPEN
+  WON
+  LOST
+  VOID
+}
+
+enum BetStatus {
+  OPEN
+  WON
+  LOST
+  VOID
+}
+
+model Sport {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  slug         String        @unique
+  name         String
+  sortOrder    Int           @default(0)
+  competitions Competition[]
+}
+
+model Competition {
+  id      String       @id @default(uuid(7)) @db.Uuid
+  sportId String       @db.Uuid
+  slug    String       @unique
+  name    String
+  region  String
+  sport   Sport        @relation(fields: [sportId], references: [id], onDelete: Cascade)
+  events  SportEvent[]
+
+  @@index([sportId])
+}
+
+model SportEvent {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  competitionId String      @db.Uuid
+  homeTeam      String
+  awayTeam      String
+  startsAt      DateTime
+  status        EventStatus @default(SCHEDULED)
+  homeScore     Int?
+  awayScore     Int?
+  /// Always true until a licensed data provider is integrated.
+  isMock        Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  markets     Market[]
+
+  @@index([competitionId, startsAt])
+  @@index([status, startsAt])
+}
+
+model Market {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  eventId    String      @db.Uuid
+  key        String
+  name       String
+  sortOrder  Int         @default(0)
+  suspended  Boolean     @default(false)
+  event      SportEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  selections Selection[]
+
+  @@unique([eventId, key])
+}
+
+model Selection {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  marketId  String          @db.Uuid
+  key       String
+  name      String
+  /// Decimal odds x 1000 (2.050 -> 2050).
+  oddsMilli Int
+  status    SelectionStatus @default(OPEN)
+  market    Market          @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  legs      SportsBetLeg[]
+
+  @@unique([marketId, key])
+}
+
+model SportsBet {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  userId          String    @db.Uuid
+  stake           BigInt
+  totalOddsMilli  Int
+  potentialPayout BigInt
+  payout          BigInt    @default(0)
+  status          BetStatus @default(OPEN)
+  createdAt       DateTime  @default(now())
+  settledAt       DateTime?
+
+  user User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  legs SportsBetLeg[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status])
+}
+
+model SportsBetLeg {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  betId       String          @db.Uuid
+  selectionId String          @db.Uuid
+  oddsMilli   Int
+  status      SelectionStatus @default(OPEN)
+  bet         SportsBet       @relation(fields: [betId], references: [id], onDelete: Cascade)
+  selection   Selection       @relation(fields: [selectionId], references: [id])
+
+  @@index([selectionId])
+  @@index([betId])
+}
+
+// ---------------------------------------------------------------- engagement
+
+model UserAchievement {
+  userId     String   @db.Uuid
+  code       String
+  unlockedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, code])
+}
+
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  kind      String
+  title     String
+  body      String
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model PromoBanner {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  title     String
+  subtitle  String
+  ctaLabel  String
+  ctaHref   String
+  accent    String    @default("emerald")
+  active    Boolean   @default(true)
+  sortOrder Int       @default(0)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// ---------------------------------------------------------------- responsible gaming
+
+/// Daily limits in minor units. Lowering a limit applies immediately; raising or removing one
+/// is queued in the pending* fields and applies after a 24-hour cooling period.
+model ResponsibleGaming {
+  userId                 String    @id @db.Uuid
+  dailyDepositLimit      BigInt?
+  dailyLossLimit         BigInt?
+  dailyWagerLimit        BigInt?
+  sessionReminderMinutes Int?
+  pendingLimits          Json?
+  pendingEffectiveAt     DateTime?
+  coolOffUntil           DateTime?
+  selfExcludedUntil      DateTime?
+  updatedAt              DateTime  @updatedAt
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------- administration
+
+model AuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
 }

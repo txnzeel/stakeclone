@@ -25,3 +25,12 @@ export type HealthReport = z.infer<typeof healthReportSchema>;
  * convertible to or from real currency.
  */
 export const DEMO_CURRENCY = 'DEMO_CREDITS' as const;
+
+/** Public product name. Original brand; the repository keeps its working name. */
+export const BRAND_NAME = 'Verdant';
+
+export * from './money.js';
+export * from './schemas.js';
+export * from './catalog.js';
+export * from './progression.js';
+export * from './dto.js';

@@ -4,7 +4,7 @@ export interface GameInfo {
   slug: GameSlug;
   name: string;
   tagline: string;
-  /** Theoretical return to player, in percent. */
+  /** Theoretical return to player, in percent (blackjack: with basic strategy). */
   rtp: string;
   rules: string[];
 }
@@ -15,18 +15,18 @@ export const GAMES: readonly GameInfo[] = [
     slug: 'dice',
     name: 'Dice',
     tagline: 'Pick a target, roll under or over.',
-    rtp: '99.00',
+    rtp: '97.00',
     rules: [
       'The roll is a number from 0.00 to 99.99.',
       'Choose a target and whether the roll must land under or over it.',
-      'Multiplier = 99 / win chance (%). A lower chance pays more.',
+      'Multiplier = 97 / win chance (%), for a win chance from 1% to 96%. A lower chance pays more.',
     ],
   },
   {
     slug: 'mines',
     name: 'Mines',
     tagline: 'Uncover gems on a 5x5 field. Avoid the mines.',
-    rtp: '99.00',
+    rtp: '97.00',
     rules: [
       'Choose between 1 and 24 mines, hidden among 25 tiles.',
       'Each safe tile raises the multiplier. Cash out any time after your first gem.',
@@ -37,7 +37,7 @@ export const GAMES: readonly GameInfo[] = [
     slug: 'plinko',
     name: 'Plinko',
     tagline: 'Drop the ball through the pegs.',
-    rtp: '98.80-99.04',
+    rtp: '96.64-97.21',
     rules: [
       'Pick 8, 12 or 16 rows and a risk level.',
       'The ball bounces left or right at every row and lands in a multiplier slot.',
@@ -48,18 +48,18 @@ export const GAMES: readonly GameInfo[] = [
     slug: 'limbo',
     name: 'Limbo',
     tagline: 'Set a multiplier. Beat it to win it.',
-    rtp: '99.00',
+    rtp: '97.00',
     rules: [
       'Choose a target multiplier from 1.01x.',
       'A result multiplier is drawn; if it reaches your target you win bet x target.',
-      'Win chance = 99% / target.',
+      'Win chance = 97% / target.',
     ],
   },
   {
     slug: 'crash',
     name: 'Crash',
     tagline: 'Ride the curve. Cash out before it breaks.',
-    rtp: '99.00',
+    rtp: '97.00',
     rules: [
       'The multiplier climbs from 1.00x until it crashes at a point fixed before the round starts.',
       'Cash out before the crash to win bet x current multiplier, or set an auto cash-out.',
@@ -81,10 +81,10 @@ export const GAMES: readonly GameInfo[] = [
     slug: 'blackjack',
     name: 'Blackjack',
     tagline: 'Beat the dealer to 21.',
-    rtp: '~99.3',
+    rtp: '~98.3',
     rules: [
       'Single 52-card deck, shuffled per hand. Dealer stands on all 17s.',
-      'Blackjack pays 3:2, other wins 1:1, ties push.',
+      'Blackjack pays 6:5, other wins 1:1, ties push.',
       'Double down on your first two cards for one more card. No splits or insurance.',
     ],
   },

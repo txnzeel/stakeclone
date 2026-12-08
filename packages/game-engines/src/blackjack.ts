@@ -1,5 +1,6 @@
 import { GameRuleError, ONE_X } from './errors.js';
 import { shuffle, type SeedMaterial } from './fairness.js';
+import { BLACKJACK_NATURAL_RETURN_BP } from './rules.js';
 
 /** Card index 0-51: rank = i % 13 (0 = Ace .. 12 = King), suit = floor(i / 13). */
 export type Card = number;
@@ -56,7 +57,7 @@ function draw(deck: number[], state: BlackjackState): Card {
 function settle(state: BlackjackState, result: BlackjackResult): BlackjackState {
   const stakeUnits = state.doubled ? 2 : 1;
   const ret =
-    result === 'blackjack' ? 2.5 * ONE_X : result === 'win' ? 2 * ONE_X * stakeUnits : result === 'push' ? ONE_X * stakeUnits : 0;
+    result === 'blackjack' ? BLACKJACK_NATURAL_RETURN_BP : result === 'win' ? 2 * ONE_X * stakeUnits : result === 'push' ? ONE_X * stakeUnits : 0;
   return { ...state, phase: 'settled', result, multiplierBp: ret };
 }
 

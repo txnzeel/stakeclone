@@ -1,6 +1,8 @@
 "use client";
 
-import { DICE_MAX_CHANCE, DICE_MIN_CHANCE, diceChance, diceMultiplierBp } from "@stakeclone/game-engines/rules";
+import { DICE_MIN_CHANCE, diceChance, diceMaxChance, diceMultiplierBp } from "@stakeclone/game-engines/rules";
+
+const DICE_MAX_CHANCE = diceMaxChance();
 import { applyMultiplier, CREDIT_AMOUNT_PATTERN, parseCredits } from "@stakeclone/shared";
 import { cx, Segmented } from "@stakeclone/ui";
 import { useState } from "react";
@@ -69,7 +71,7 @@ export function DiceGame() {
             <ReadOut label="Target" value={(target / 100).toFixed(2)} />
             <ReadOut label="Payout on win" value={payout !== null ? credits(payout) : "–"} tone="win" />
           </div>
-          {!valid ? <p className="text-xs text-red-300">Win chance must be between 1% and 98%.</p> : null}
+          {!valid ? <p className="text-xs text-red-300">Win chance must be between 1% and {DICE_MAX_CHANCE / 100}%.</p> : null}
           <PlayButton onClick={roll} loading={busy} disabled={!valid || !!invalid || config?.enabled === false} data-testid="play">
             Roll dice
           </PlayButton>

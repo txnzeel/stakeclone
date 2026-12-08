@@ -3,7 +3,7 @@
  * (`@stakeclone/game-engines/rules`) for previews and visuals. Outcomes still come only from the
  * seeded engines on the server.
  */
-import { GameRuleError, ONE_X, RTP_99 } from './errors.js';
+import { GameRuleError, HOUSE_EDGE_BP, ONE_X, rtpFactor } from './errors.js';
 
 // ---------------------------------------------------------------- dice
 
@@ -14,28 +14,33 @@ export interface DiceParams {
 }
 
 export const DICE_MIN_CHANCE = 100; // 1%
-export const DICE_MAX_CHANCE = 9800; // 98%
+/** Highest win chance that still pays at least 1.01x at the given edge (96% at 3%). */
+export function diceMaxChance(edgeBp: number = HOUSE_EDGE_BP): number {
+  return Math.floor(((ONE_X - edgeBp) * ONE_X) / 10_100 / 100) * 100;
+}
 
 /** Number of the 10000 equally likely rolls that win. */
 export function diceChance({ target, direction }: DiceParams): number {
   return direction === 'under' ? target : 9999 - target;
 }
 
-/** 99 / chance%, in basis points. */
-export function diceMultiplierBp(params: DiceParams): number {
+/** RTP / chance, in basis points (97 / chance% at a 3% edge). */
+export function diceMultiplierBp(params: DiceParams, edgeBp: number = HOUSE_EDGE_BP): number {
+  rtpFactor(edgeBp);
   const chance = diceChance(params);
-  if (chance < DICE_MIN_CHANCE || chance > DICE_MAX_CHANCE) {
-    throw new GameRuleError('Win chance must be between 1% and 98%');
+  const max = diceMaxChance(edgeBp);
+  if (chance < DICE_MIN_CHANCE || chance > max) {
+    throw new GameRuleError(`Win chance must be between 1% and ${max / 100}%`);
   }
-  return Math.floor(99_000_000 / chance);
+  return Math.floor(((ONE_X - edgeBp) * ONE_X) / chance);
 }
 
 // ---------------------------------------------------------------- limbo
 
 export const LIMBO_MAX_BP = 1_000_000 * ONE_X; // 1,000,000x cap
 
-export function limboWinChance(targetBp: number): number {
-  return (0.99 * ONE_X) / targetBp;
+export function limboWinChance(targetBp: number, edgeBp: number = HOUSE_EDGE_BP): number {
+  return (rtpFactor(edgeBp) * ONE_X) / targetBp;
 }
 
 // ---------------------------------------------------------------- crash
@@ -59,14 +64,14 @@ export function msUntil(bp: number): number {
 
 export const MINES_TILES = 25;
 
-/** Multiplier after `revealed` safe tiles: 0.99 / P(all revealed tiles safe). */
-export function minesMultiplierBp(mines: number, revealed: number): number {
+/** Multiplier after `revealed` safe tiles: RTP / P(all revealed tiles safe). */
+export function minesMultiplierBp(mines: number, revealed: number, edgeBp: number = HOUSE_EDGE_BP): number {
   if (revealed === 0) return ONE_X;
   let inverseProbability = 1;
   for (let i = 0; i < revealed; i++) {
     inverseProbability *= (MINES_TILES - i) / (MINES_TILES - mines - i);
   }
-  return Math.floor(RTP_99 * inverseProbability * ONE_X);
+  return Math.floor(rtpFactor(edgeBp) * inverseProbability * ONE_X);
 }
 
 // ---------------------------------------------------------------- plinko
@@ -75,8 +80,8 @@ export type PlinkoRows = 8 | 12 | 16;
 export type PlinkoRisk = 'low' | 'medium' | 'high';
 
 /**
- * Original Verdant payout tables (multipliers per slot, left to right).
- * Theoretical RTP for each table is asserted in the engine tests (between 98.8% and 99.1%).
+ * Original Verdant base payout tables (multipliers per slot, left to right), designed at a 1% edge
+ * (RTP 98.8-99.1%). plinkoTableBp scales them to the requested edge; RTP is asserted in the tests.
  */
 export const PLINKO_TABLES: Record<PlinkoRows, Record<PlinkoRisk, number[]>> = {
   8: {
@@ -96,10 +101,12 @@ export const PLINKO_TABLES: Record<PlinkoRows, Record<PlinkoRisk, number[]>> = {
   },
 };
 
-export function plinkoTableBp(rows: PlinkoRows, risk: PlinkoRisk): number[] {
+export function plinkoTableBp(rows: PlinkoRows, risk: PlinkoRisk, edgeBp: number = HOUSE_EDGE_BP): number[] {
   const table = PLINKO_TABLES[rows]?.[risk];
   if (!table) throw new GameRuleError('Unsupported rows or risk');
-  return table.map((m) => Math.round(m * ONE_X));
+  const scale = rtpFactor(edgeBp) / 0.99;
+  // Rounded to 0.01x, never below 0.01x.
+  return table.map((m) => Math.max(100, Math.round(m * scale * 100) * 100));
 }
 
 // ---------------------------------------------------------------- roulette
@@ -120,6 +127,11 @@ export const ROULETTE_RETURN_BP: Record<RouletteBetType, number> = {
   dozen: 3 * ONE_X,
   column: 3 * ONE_X,
 };
+
+// ---------------------------------------------------------------- blackjack
+
+/** A natural blackjack returns 2.20x the stake (pays 6:5). */
+export const BLACKJACK_NATURAL_RETURN_BP = 22_000;
 
 // ---------------------------------------------------------------- slots
 

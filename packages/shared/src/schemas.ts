@@ -167,6 +167,8 @@ export const fairnessVerifySchema = z.object({
       targetBp: z.int().min(10_100).max(10_000_000).optional(),
       rows: z.union([z.literal(8), z.literal(12), z.literal(16)]).optional(),
       risk: z.enum(['low', 'medium', 'high']).optional(),
+      /** House edge the round was played at, in basis points: 100 (before the change) or 300. */
+      edgeBp: z.union([z.literal(100), z.literal(300)]).optional(),
     })
     .optional(),
 });

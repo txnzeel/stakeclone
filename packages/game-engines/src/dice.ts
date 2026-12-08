@@ -1,4 +1,5 @@
 import { type DiceParams, diceChance, diceMultiplierBp } from './rules.js';
+import { HOUSE_EDGE_BP } from './errors.js';
 import { floats, type SeedMaterial } from './fairness.js';
 
 export interface DiceOutcome {
@@ -10,8 +11,8 @@ export interface DiceOutcome {
   multiplierBp: number;
 }
 
-export function playDice(seed: SeedMaterial, params: DiceParams): DiceOutcome {
-  const multiplierBp = diceMultiplierBp(params);
+export function playDice(seed: SeedMaterial, params: DiceParams, edgeBp: number = HOUSE_EDGE_BP): DiceOutcome {
+  const multiplierBp = diceMultiplierBp(params, edgeBp);
   const roll = Math.floor(floats(seed, 1)[0]! * 10_000);
   const win = params.direction === 'under' ? roll < params.target : roll > params.target;
   return { roll, win, chance: diceChance(params), multiplierBp: win ? multiplierBp : 0 };

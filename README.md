@@ -11,7 +11,7 @@ wallets or cash-out paths, and none may be added. All games are original designs
 | Accounts | Register (18+ date-of-birth check, terms), log in by email or username, httpOnly session cookies, profile and password changes, active-session list with sign-out per device |
 | Wallet | Demo top-up and withdraw with per-request and daily caps (higher caps on VIP tiers), a full ledger with filters |
 | Responsible gaming | Daily deposit, loss and wager limits, session reminders, 24h/72h/7d cool-off, 1-12 month self-exclusion |
-| Casino | Eight original, server-settled games: Dice, Mines, Plinko, Limbo, Crash, Roulette, Blackjack, Slots |
+| Casino | Eight original, server-settled games: Dice, Mines, Plinko, Limbo, Crash, Roulette, Blackjack, Slots. Each has a four-step how-to-play walkthrough (rules, a worked example round, odds and house edge, fair play) |
 | Provably fair | HMAC-SHA256 seeds (server seed hash shown up front, client seed and nonce), seed rotation, a public verifier, and a "verify this round" link from history |
 | Sportsbook (mock) | Fictional leagues and teams, generated fixtures and live scores, singles and accumulators, auto-settlement |
 | Community | VIP tiers and progress, weekly and all-time leaderboards, achievements, notifications |
@@ -19,6 +19,20 @@ wallets or cash-out paths, and none may be added. All games are original designs
 
 Every outcome and balance change is computed on the server from `@stakeclone/game-engines`. The
 client only displays results. Every state-changing admin action is written to the audit log.
+
+### House edge
+
+| Game | Return to player | House edge |
+|---|---|---|
+| Dice, Limbo, Crash, Mines | 97% | 3% (`HOUSE_EDGE_BP` in `packages/game-engines/src/errors.ts`) |
+| Plinko | 96.64-97.21% by table | 2.8-3.4% |
+| Roulette (single zero) | 97.30% | 2.7% |
+| Slots (Forest Reels) | 96.11% | 3.9% |
+| Blackjack (6:5, no splits) | ~98.3% with basic strategy | ~1.7%, more with weaker play |
+
+Each Dice, Limbo, Crash, Mines and Plinko round stores the edge it was played at (`params.edgeBp`).
+Rounds from before the 3% change have no stored edge and were played at 1%; the verifier accepts
+`edgeBp` (100 or 300) and links from game history fill it in, so older rounds still verify.
 
 ## Stack
 
@@ -114,6 +128,30 @@ in-process app. Playwright reuses running servers, or starts them itself if none
 | API readiness (Postgres + Redis) | `GET http://localhost:4000/health` (503 if any dependency is down) |
 | Containers | `docker compose ps` (Redis: `redis-cli ping`, Postgres: `pg_isready`) |
 
+## Deploying to Render
+
+`render.yaml` is a Render Blueprint for the whole stack:
+
+| Service | Type and plan | Notes |
+|---|---|---|
+| `verdant-web` | Web service, Free | The public site. Sleeps after 15 minutes idle; the first request after that takes about a minute |
+| `verdant-api` | Private service, Starter | Not reachable from the internet. The web app proxies `/v1` to it over Render's private network. Runs `prisma migrate deploy` before each deploy |
+| `verdant-db` | PostgreSQL 18, Basic 256 MB | Internal connections only |
+| `verdant-cache` | Key Value, Free | Internal only. Holds rate limits and short caches; losing it on restart is harmless |
+
+1. In the Render Dashboard choose **New > Blueprint** and select this GitHub repository.
+2. Review the services and plans, then create them. Render injects the database and cache URLs; no
+   secrets live in the repository.
+3. Open the `verdant-web` URL (`https://<name>.onrender.com`). The API seeds game settings, banners
+   and mock fixtures on first start.
+4. To make an admin, open the `verdant-api` Shell in the dashboard and run
+   `npm run admin:grant -- <username>`.
+
+Pushes to `main` redeploy automatically. The web app reads `API_HOSTPORT` at build time to set its
+proxy target. Session cookies are `Secure` because `NODE_ENV=production`. State-changing requests
+must come from the site's own origin (checked against the proxy's `X-Forwarded-Host`) or an origin
+listed in `WEB_ORIGIN`.
+
 ## Claude Code setup
 
 - `CLAUDE.md`: project overview and ground rules
@@ -140,8 +178,9 @@ in-process app. Playwright reuses running servers, or starts them itself if none
 - **Plinko** updates the header balance as soon as the server responds, slightly before the ball
   animation lands.
 - The API trusts one proxy hop (`trust proxy 1`) for client IPs, because the web app proxies `/v1`.
-  Do not expose port 4000 directly to other machines: a client talking to it without the proxy could
-  spoof `X-Forwarded-For` to sidestep per-IP rate limits.
+  On Render the API is a private service, so only the web app can reach it. Locally, do not expose
+  port 4000 to other machines: a client calling it directly could spoof `X-Forwarded-For` to sidestep
+  per-IP rate limits.
 
 ## Rules
 

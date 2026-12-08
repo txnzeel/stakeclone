@@ -127,11 +127,15 @@ function Outcome({ d }: { d: RoundDetailDto }) {
   }
 }
 
+const EDGE_GAMES = new Set(["dice", "limbo", "plinko", "crash"]);
+
 function verifyHref(d: RoundDetailDto): string | null {
   if (!d.serverSeed || !VERIFIABLE.has(d.game)) return null;
   const q = new URLSearchParams({ game: d.game, serverSeed: d.serverSeed, clientSeed: d.clientSeed, nonce: String(d.nonce) });
   const p = (d.params ?? {}) as Record<string, unknown>;
   for (const k of ["target", "direction", "targetBp", "rows", "risk"]) if (p[k] !== undefined && p[k] !== null) q.set(k, String(p[k]));
+  // Rounds from before the edge was recorded were played at 1%.
+  if (EDGE_GAMES.has(d.game)) q.set("edgeBp", String(typeof p.edgeBp === "number" ? p.edgeBp : 100));
   return `/fairness?${q.toString()}`;
 }
 

@@ -14,6 +14,7 @@ type Game = (typeof VERIFIABLE)[number];
 
 interface VerifyResponse {
   serverSeedHash: string;
+  edgeBp?: number;
   result: {
     roll?: number;
     win?: boolean;
@@ -26,6 +27,9 @@ interface VerifyResponse {
     multiplierBp?: number;
   };
 }
+
+/** Games whose payouts depend on the house edge recorded with each round. */
+const EDGE_GAMES: readonly Game[] = ["dice", "limbo", "plinko", "crash"];
 
 const isGame = (g: string | null): g is Game => !!g && (VERIFIABLE as readonly string[]).includes(g);
 
@@ -40,6 +44,7 @@ export function Verifier() {
   const [targetX, setTargetX] = useState(sp.get("targetBp") ? (Number(sp.get("targetBp")) / 10_000).toFixed(2) : "2.00");
   const [rows, setRows] = useState<8 | 12 | 16>(([8, 12, 16] as const).find((r) => String(r) === sp.get("rows")) ?? 12);
   const [risk, setRisk] = useState<"low" | "medium" | "high">((["low", "medium", "high"] as const).find((r) => r === sp.get("risk")) ?? "medium");
+  const [edgeBp, setEdgeBp] = useState<100 | 300>(sp.get("edgeBp") === "100" ? 100 : 300);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -50,14 +55,15 @@ export function Verifier() {
     setBusy(true);
     setError(null);
     setFields({});
-    const params =
+    const gameParams =
       game === "dice"
         ? { target: Math.round(Number(target) * 100), direction }
         : game === "limbo"
           ? { targetBp: Math.round(Number(targetX) * 100) * 100 }
           : game === "plinko"
             ? { rows, risk }
-            : undefined;
+            : {};
+    const params = EDGE_GAMES.includes(game) ? { ...gameParams, edgeBp } : undefined;
     try {
       const data = await api<VerifyResponse>("/v1/fairness/verify", {
         method: "POST",
@@ -125,6 +131,20 @@ export function Verifier() {
               </div>
             </div>
           ) : null}
+          {EDGE_GAMES.includes(game) ? (
+            <div>
+              <Segmented
+                label="House edge"
+                value={edgeBp}
+                onChange={setEdgeBp}
+                options={[
+                  { value: 300, label: "3% (current)" },
+                  { value: 100, label: "1% (earlier rounds)" },
+                ]}
+              />
+              <p className="mt-1 text-xs text-fg-subtle">Use the edge the round was played at. Links from your history fill this in.</p>
+            </div>
+          ) : null}
           <Button type="submit" loading={busy} disabled={!serverSeed.trim() || !clientSeed.trim() || nonce === ""} data-testid="verify">
             Verify
           </Button>
@@ -159,6 +179,9 @@ export function Verifier() {
                     Pays <span className="font-mono text-fg">{formatMultiplier(r.multiplierBp)}</span>
                     {r.win !== undefined ? (r.win ? " · win" : " · loss") : ""}
                   </p>
+                ) : null}
+                {res.data.edgeBp !== undefined ? (
+                  <p className="mt-1 text-xs text-fg-subtle">Computed at a {res.data.edgeBp / 100}% house edge.</p>
                 ) : null}
               </div>
             </>

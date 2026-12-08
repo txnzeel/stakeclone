@@ -10,6 +10,8 @@ import {
   describeCard,
   isBlackjack,
   handValue,
+  HOUSE_EDGE_BP,
+  LEGACY_HOUSE_EDGE_BP,
   minePositions,
   minesMultiplierBp,
   MINES_TILES,
@@ -47,6 +49,9 @@ interface InstantResult<S> {
 export const CRASH_COUNTDOWN_MS = 1500;
 
 const cardView = (c: number | null) => (c === null ? null : { ...describeCard(c), index: c });
+
+/** The house edge a round was played at. Rounds from before edges were recorded used 1%. */
+const edgeOf = (round: GameRound): number => (round.params as { edgeBp?: number } | null)?.edgeBp ?? LEGACY_HOUSE_EDGE_BP;
 
 @Injectable()
 export class CasinoService {
@@ -98,25 +103,25 @@ export class CasinoService {
 
   dice(user: User, b: { amount: string; target: number; direction: 'under' | 'over' }) {
     const stake = parseCredits(b.amount);
-    const params = { target: b.target, direction: b.direction };
+    const params = { target: b.target, direction: b.direction, edgeBp: HOUSE_EDGE_BP };
     return this.instant(user, 'DICE', stake, params, (seed) => {
-      const o = playDice(seed, params);
+      const o = playDice(seed, params, HOUSE_EDGE_BP);
       return { payout: applyMultiplier(stake, o.multiplierBp), multiplierBp: o.multiplierBp, outcome: { ...o }, state: { ...params, ...o } };
     });
   }
 
   limbo(user: User, b: { amount: string; targetBp: number }) {
     const stake = parseCredits(b.amount);
-    return this.instant(user, 'LIMBO', stake, { targetBp: b.targetBp }, (seed) => {
-      const o = playLimbo(seed, b.targetBp);
+    return this.instant(user, 'LIMBO', stake, { targetBp: b.targetBp, edgeBp: HOUSE_EDGE_BP }, (seed) => {
+      const o = playLimbo(seed, b.targetBp, HOUSE_EDGE_BP);
       return { payout: applyMultiplier(stake, o.multiplierBp), multiplierBp: o.multiplierBp, outcome: { ...o }, state: { targetBp: b.targetBp, ...o } };
     });
   }
 
   plinko(user: User, b: { amount: string; rows: PlinkoRows; risk: PlinkoRisk }) {
     const stake = parseCredits(b.amount);
-    return this.instant(user, 'PLINKO', stake, { rows: b.rows, risk: b.risk }, (seed) => {
-      const o = playPlinko(seed, b.rows, b.risk);
+    return this.instant(user, 'PLINKO', stake, { rows: b.rows, risk: b.risk, edgeBp: HOUSE_EDGE_BP }, (seed) => {
+      const o = playPlinko(seed, b.rows, b.risk, HOUSE_EDGE_BP);
       return { payout: applyMultiplier(stake, o.multiplierBp), multiplierBp: o.multiplierBp, outcome: { ...o }, state: { rows: b.rows, risk: b.risk, ...o } };
     });
   }
@@ -250,15 +255,15 @@ export class CasinoService {
     return {
       mines: st.mines,
       revealed: st.revealed,
-      multiplierBp: minesMultiplierBp(st.mines, revealedSafe),
-      nextMultiplierBp: revealedSafe < MINES_TILES - st.mines ? minesMultiplierBp(st.mines, revealedSafe + 1) : null,
+      multiplierBp: minesMultiplierBp(st.mines, revealedSafe, edgeOf(round)),
+      nextMultiplierBp: revealedSafe < MINES_TILES - st.mines ? minesMultiplierBp(st.mines, revealedSafe + 1, edgeOf(round)) : null,
       minePositions: settled ? (outcome?.minePositions ?? null) : null,
     };
   };
 
   minesStart(user: User, b: { amount: string; mines: number }) {
     const stake = parseCredits(b.amount);
-    return this.startRound(user, 'MINES', stake, { mines: b.mines }, () => ({ state: { mines: b.mines, revealed: [] } }), this.minesView);
+    return this.startRound(user, 'MINES', stake, { mines: b.mines, edgeBp: HOUSE_EDGE_BP }, () => ({ state: { mines: b.mines, revealed: [] } }), this.minesView);
   }
 
   minesReveal(user: User, tile: number) {
@@ -268,7 +273,7 @@ export class CasinoService {
       undefined,
       async (round, seed) => {
         const st = round.state as unknown as MinesState;
-        const r = revealTile(seed, st, tile);
+        const r = revealTile(seed, st, tile, edgeOf(round));
         if (r.kind === 'mine') {
           return {
             state: { ...r.state },
@@ -298,7 +303,7 @@ export class CasinoService {
       async (round, seed) => {
         const st = round.state as unknown as MinesState;
         if (st.revealed.length === 0) throw AppError.badRequest('NOTHING_TO_CASH', 'Reveal at least one tile first');
-        const multiplierBp = minesMultiplierBp(st.mines, st.revealed.length);
+        const multiplierBp = minesMultiplierBp(st.mines, st.revealed.length, edgeOf(round));
         const payout = applyMultiplier(round.betAmount, multiplierBp);
         return {
           state: { ...st },
@@ -389,7 +394,7 @@ export class CasinoService {
       user,
       'CRASH',
       stake,
-      { autoCashoutBp: b.autoCashoutBp ?? null },
+      { autoCashoutBp: b.autoCashoutBp ?? null, edgeBp: HOUSE_EDGE_BP },
       () => ({ state: { startedAt: Date.now() + CRASH_COUNTDOWN_MS, autoCashoutBp: b.autoCashoutBp ?? null } }),
       this.crashView,
     );
@@ -397,7 +402,7 @@ export class CasinoService {
 
   private crashSettlement(round: GameRound, seed: SeedMaterial, now: number, manual: boolean) {
     const st = round.state as { startedAt: number; autoCashoutBp: number | null };
-    const crashBp = crashPoint(seed);
+    const crashBp = crashPoint(seed, edgeOf(round));
     const elapsed = now - st.startedAt;
     const auto = st.autoCashoutBp ?? undefined;
     const r = manual ? resolveCashout(crashBp, elapsed, auto) : crashStatus(crashBp, elapsed, auto);

@@ -4,10 +4,11 @@ import { gameBySlug, type GameSlug } from "@stakeclone/shared";
 import { Badge, Button, buttonClasses, Card, cx } from "@stakeclone/ui";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { formatMultiplier } from "@/lib/format";
 import { useAuth } from "@/providers/auth";
 import { GAME_ICONS } from "../icons";
+import { HowToPlay } from "./how-to-play";
 import type { HistoryItem } from "./use-play";
 
 /** Two-column game layout: controls on the left (bottom on mobile), stage on the right. */
@@ -26,7 +27,6 @@ export function GameShell({
 }) {
   const game = gameBySlug(slug)!;
   const Icon = GAME_ICONS[slug];
-  const [rules, setRules] = useState(false);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -43,21 +43,9 @@ export function GameShell({
         </div>
         <div className="flex items-center gap-2">
           <Badge tone="brand">Demo credits</Badge>
-          <Button variant="ghost" size="sm" onClick={() => setRules((r) => !r)} aria-expanded={rules}>
-            {rules ? "Hide rules" : "How to play"}
-          </Button>
+          <HowToPlay slug={slug} />
         </div>
       </div>
-      {rules ? (
-        <Card className="animate-rise p-4">
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-fg-muted">
-            {game.rules.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-            <li>Outcomes are computed on the server from your provably fair seed and the round nonce.</li>
-          </ul>
-        </Card>
-      ) : null}
       {disabled ? (
         <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">This game is temporarily unavailable.</div>
       ) : null}

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   crashPoint,
+  HOUSE_EDGE_BP,
   generateClientSeed,
   generateServerSeed,
   hashServerSeed,
@@ -23,7 +24,7 @@ export interface VerifyInput {
   serverSeed: string;
   clientSeed: string;
   nonce: number;
-  params?: { target?: number; direction?: 'under' | 'over'; targetBp?: number; rows?: PlinkoRows; risk?: PlinkoRisk };
+  params?: { target?: number; direction?: 'under' | 'over'; targetBp?: number; rows?: PlinkoRows; risk?: PlinkoRisk; edgeBp?: number };
 }
 
 /** Provably-fair seed management: commit (hash) before play, reveal after rotation. */
@@ -82,22 +83,24 @@ export class FairnessService {
     const seed: SeedMaterial = { serverSeed: input.serverSeed, clientSeed: input.clientSeed, nonce: input.nonce };
     const p = input.params ?? {};
     const serverSeedHash = hashServerSeed(input.serverSeed);
+    // Rounds record the edge they were played at; the verifier defaults to the current one.
+    const edgeBp = p.edgeBp ?? HOUSE_EDGE_BP;
     switch (input.game) {
       case 'dice':
         if (p.target === undefined || !p.direction) throw AppError.badRequest('PARAMS', 'Dice needs target and direction');
-        return { serverSeedHash, result: playDice(seed, { target: p.target, direction: p.direction }) };
+        return { serverSeedHash, edgeBp, result: playDice(seed, { target: p.target, direction: p.direction }, edgeBp) };
       case 'limbo':
         if (!p.targetBp) throw AppError.badRequest('PARAMS', 'Limbo needs targetBp');
-        return { serverSeedHash, result: playLimbo(seed, p.targetBp) };
+        return { serverSeedHash, edgeBp, result: playLimbo(seed, p.targetBp, edgeBp) };
       case 'plinko':
         if (!p.rows || !p.risk) throw AppError.badRequest('PARAMS', 'Plinko needs rows and risk');
-        return { serverSeedHash, result: playPlinko(seed, p.rows, p.risk) };
+        return { serverSeedHash, edgeBp, result: playPlinko(seed, p.rows, p.risk, edgeBp) };
       case 'roulette':
         return { serverSeedHash, result: { number: spinRoulette(seed) } };
       case 'slots':
         return { serverSeedHash, result: spinSlots(seed) };
       case 'crash':
-        return { serverSeedHash, result: { crashBp: crashPoint(seed) } };
+        return { serverSeedHash, edgeBp, result: { crashBp: crashPoint(seed, edgeBp) } };
     }
   }
 }

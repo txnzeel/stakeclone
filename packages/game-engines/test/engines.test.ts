@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BLACKJACK_NATURAL_RETURN_BP,
+  HOUSE_EDGE_BP,
+  LEGACY_HOUSE_EDGE_BP,
   ONE_X,
+  diceMaxChance,
+  rtpFactor,
   blackjackAction,
   crashPoint,
   dealBlackjack,
@@ -55,24 +60,36 @@ describe('fairness', () => {
 });
 
 describe('dice', () => {
-  it('pays 99 / chance with a 1% edge for every legal target', () => {
-    for (let t = 100; t <= 9800; t += 7) {
+  it('uses a 3% house edge', () => {
+    expect(HOUSE_EDGE_BP).toBe(300);
+    expect(rtpFactor()).toBe(0.97);
+    expect(() => rtpFactor(5000)).toThrow();
+  });
+  it('pays 97 / chance with a 3% edge for every legal target', () => {
+    expect(diceMaxChance()).toBe(9600);
+    for (let t = 100; t <= 9600; t += 7) {
       const mult = diceMultiplierBp({ target: t, direction: 'under' });
+      expect(mult).toBeGreaterThanOrEqual(10_100);
       const rtp = (t / 10_000) * (mult / ONE_X);
-      expect(rtp).toBeLessThanOrEqual(0.99 + 1e-12);
-      expect(rtp).toBeGreaterThan(0.9899);
+      expect(rtp).toBeLessThanOrEqual(0.97 + 1e-12);
+      expect(rtp).toBeGreaterThan(0.9699);
     }
   });
-  it('rejects chances outside 1-98%', () => {
+  it('rejects chances outside 1-96%', () => {
     expect(() => diceMultiplierBp({ target: 50, direction: 'under' })).toThrow();
-    expect(() => diceMultiplierBp({ target: 9900, direction: 'under' })).toThrow();
+    expect(() => diceMultiplierBp({ target: 9700, direction: 'under' })).toThrow();
+  });
+  it('still reproduces rounds played at the legacy 1% edge', () => {
+    expect(diceMaxChance(LEGACY_HOUSE_EDGE_BP)).toBe(9800);
+    expect(diceMultiplierBp({ target: 5000, direction: 'under' }, LEGACY_HOUSE_EDGE_BP)).toBe(19_800);
+    expect(diceMultiplierBp({ target: 9800, direction: 'under' }, LEGACY_HOUSE_EDGE_BP)).toBe(10_102);
   });
   it('wins exactly when the roll is on the right side', () => {
     for (let n = 0; n < 200; n++) {
       const o = playDice(seed(n), { target: 5000, direction: 'over' });
       expect(o.win).toBe(o.roll > 5000);
-      // over 50.00 wins on 5001..9999 = 4999 rolls -> 99 / 49.99 = 1.9803x
-      expect(o.multiplierBp).toBe(o.win ? 19_803 : 0);
+      // over 50.00 wins on 5001..9999 = 4999 rolls -> 97 / 49.99 = 1.9403x
+      expect(o.multiplierBp).toBe(o.win ? 19_403 : 0);
     }
   });
 });
@@ -80,14 +97,15 @@ describe('dice', () => {
 describe('limbo and crash distribution', () => {
   it('maps floats to >= 1.00x', () => {
     expect(multiplierFromFloat(0)).toBe(ONE_X);
-    expect(multiplierFromFloat(0.5)).toBe(19_800);
+    expect(multiplierFromFloat(0.5)).toBe(19_400);
+    expect(multiplierFromFloat(0.5, LEGACY_HOUSE_EDGE_BP)).toBe(19_800);
   });
-  it('P(result >= 2x) is close to 49.5%', () => {
+  it('P(result >= 2x) is close to 48.5%', () => {
     let hits = 0;
     const n = 100_000;
     for (let i = 0; i < n; i++) if (playLimbo(seed(i), 20_000).win) hits++;
-    expect(hits / n).toBeGreaterThan(0.485);
-    expect(hits / n).toBeLessThan(0.505);
+    expect(hits / n).toBeGreaterThan(0.475);
+    expect(hits / n).toBeLessThan(0.495);
   });
   it('crash multiplier grows and timing inverts', () => {
     expect(multiplierAt(0)).toBe(ONE_X);
@@ -101,8 +119,9 @@ describe('limbo and crash distribution', () => {
     expect(resolveCashout(crash, msUntil(40_000), 20_000)).toEqual({ kind: 'cashed_out', multiplierBp: 20_000 });
     expect(resolveCashout(15_000, msUntil(40_000), 20_000)).toEqual({ kind: 'crashed', crashBp: 15_000 });
   });
-  it('crash point is fixed by the seed', () => {
+  it('crash point is fixed by the seed and edge', () => {
     expect(crashPoint(seed(9))).toBe(crashPoint(seed(9)));
+    expect(crashPoint(seed(9), LEGACY_HOUSE_EDGE_BP)).toBeGreaterThanOrEqual(crashPoint(seed(9)));
   });
 });
 
@@ -114,10 +133,11 @@ describe('mines', () => {
       expect(p.every((t) => t >= 0 && t < 25)).toBe(true);
     }
   });
-  it('multiplier is 0.99 / P(survive)', () => {
-    expect(minesMultiplierBp(1, 1)).toBe(Math.floor(0.99 * (25 / 24) * ONE_X));
+  it('multiplier is 0.97 / P(survive)', () => {
+    expect(minesMultiplierBp(1, 1)).toBe(Math.floor(0.97 * (25 / 24) * ONE_X));
     expect(minesMultiplierBp(3, 0)).toBe(ONE_X);
-    expect(minesMultiplierBp(24, 1)).toBe(Math.floor(0.99 * 25 * ONE_X));
+    expect(minesMultiplierBp(24, 1)).toBe(Math.floor(0.97 * 25 * ONE_X));
+    expect(minesMultiplierBp(1, 1, LEGACY_HOUSE_EDGE_BP)).toBe(Math.floor(0.99 * (25 / 24) * ONE_X));
   });
   it('reveals mines and safe tiles consistently with the seed', () => {
     const s = seed(42);
@@ -139,12 +159,17 @@ describe('plinko', () => {
   };
   for (const rows of [8, 12, 16] as const) {
     for (const risk of ['low', 'medium', 'high'] as const) {
-      it(`${rows} rows ${risk}: RTP between 98.5% and 99.1%`, () => {
+      const rtpOf = (table: number[]) => table.reduce((s, m, k) => s + (m / ONE_X) * (binom(rows, k) / 2 ** rows), 0);
+      it(`${rows} rows ${risk}: RTP between 96.5% and 97.3%`, () => {
         const table = plinkoTableBp(rows, risk);
         expect(table).toHaveLength(rows + 1);
-        const rtp = table.reduce((s, m, k) => s + (m / ONE_X) * (binom(rows, k) / 2 ** rows), 0);
-        expect(rtp).toBeGreaterThan(0.985);
-        expect(rtp).toBeLessThan(0.991);
+        expect(rtpOf(table)).toBeGreaterThan(0.965);
+        expect(rtpOf(table)).toBeLessThan(0.973);
+      });
+      it(`${rows} rows ${risk}: legacy 1% table is unchanged`, () => {
+        const legacy = plinkoTableBp(rows, risk, LEGACY_HOUSE_EDGE_BP);
+        expect(rtpOf(legacy)).toBeGreaterThan(0.985);
+        expect(rtpOf(legacy)).toBeLessThan(0.991);
       });
     }
   }
@@ -201,7 +226,8 @@ describe('blackjack', () => {
     for (let n = 0; n < 300; n++) {
       let s = dealBlackjack(seed(n));
       while (s.phase === 'player') s = blackjackAction(seed(n), s, handValue(s.player).total < 17 ? 'hit' : 'stand');
-      expect([0, ONE_X, 2 * ONE_X, 25_000]).toContain(s.multiplierBp);
+      expect([0, ONE_X, 2 * ONE_X, BLACKJACK_NATURAL_RETURN_BP]).toContain(s.multiplierBp);
+      if (s.result === 'blackjack') expect(s.multiplierBp).toBe(22_000);
       if (s.result !== 'blackjack' && s.result !== 'lose' && handValue(s.player).total <= 21) {
         expect(handValue(s.dealer).total).toBeGreaterThanOrEqual(17);
       }

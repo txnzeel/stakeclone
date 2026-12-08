@@ -1,10 +1,11 @@
+import { HOUSE_EDGE_BP } from './errors.js';
 import { msUntil, multiplierAt } from './rules.js';
 import { floats, type SeedMaterial } from './fairness.js';
 import { multiplierFromFloat } from './limbo.js';
 
 /** The crash point is fixed by the seed before the round starts. Same distribution as Limbo. */
-export function crashPoint(seed: SeedMaterial): number {
-  return multiplierFromFloat(floats(seed, 1)[0]!);
+export function crashPoint(seed: SeedMaterial, edgeBp: number = HOUSE_EDGE_BP): number {
+  return multiplierFromFloat(floats(seed, 1)[0]!, edgeBp);
 }
 
 export type CrashResolution =

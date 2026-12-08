@@ -27,7 +27,7 @@ oxlint, Playwright Firefox/WebKit). Linux binaries in WSL are not affected.
 - Node.js 24 is installed per-user in `~/.local/node` (on `PATH` via `~/.profile` and `~/.bashrc`).
 - Docker Desktop runs the containers. Ports are bound to `127.0.0.1` and are reachable from both WSL
   and Windows.
-- From Windows, the project is at `\\wsl.localhost\Ubuntu\home\zeel\stakeclone`. Open it in
+- From Windows, the project is at `\\wsl.localhost\Ubuntu\home\<your-wsl-user>\stakeclone`. Open it in
   VS Code with the WSL extension (`code .` from the WSL shell).
 - Servers started in WSL (`localhost:3000`, `localhost:4000`) are reachable from Windows browsers.
 

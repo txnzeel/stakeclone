@@ -9,6 +9,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
+  globalTeardown: './tests/e2e/global-teardown.ts',
   use: {
     baseURL: WEB_URL,
     trace: 'on-first-retry',

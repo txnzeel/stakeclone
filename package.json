@@ -28,7 +28,9 @@
     "infra:down": "docker compose --profile docker-db down",
     "db:generate": "npm run generate -w @stakeclone/database",
     "db:migrate": "npm run migrate:dev -w @stakeclone/database",
-    "health": "node scripts/health-check.mjs"
+    "health": "node scripts/health-check.mjs",
+    "admin:grant": "node scripts/admin-role.mjs grant",
+    "admin:revoke": "node scripts/admin-role.mjs revoke"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2"

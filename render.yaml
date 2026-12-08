@@ -1,0 +1,73 @@
+# Render Blueprint for the Verdant demo (play-money only; no payment settings exist by design).
+# Create it from the Render Dashboard: New > Blueprint, then pick this repository.
+#
+#   verdant-web     public Next.js site (free plan; sleeps after 15 min idle)
+#   verdant-api     private NestJS API, reachable only from verdant-web over Render's private network
+#   verdant-db      PostgreSQL 18
+#   verdant-cache   Key Value (Redis-compatible) for rate limits and short caches; internal only
+#
+# All four live in one region so the private network connects them. No secrets are stored here:
+# connection strings are injected by Render.
+
+services:
+  - type: web
+    name: verdant-web
+    runtime: node
+    region: oregon
+    plan: free
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build -w @stakeclone/shared -w @stakeclone/game-engines && npm run build -w web
+    startCommand: npm run start:prod -w web
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      # Private-network address of the API (host:port); next.config.ts turns it into the /v1 proxy target.
+      - key: API_HOSTPORT
+        fromService:
+          name: verdant-api
+          type: pserv
+          property: hostport
+
+  - type: pserv
+    name: verdant-api
+    runtime: node
+    region: oregon
+    plan: starter
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build:packages && npm run build -w api
+    preDeployCommand: npm run migrate:deploy -w @stakeclone/database
+    startCommand: npm run start:prod -w api
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_PORT
+        value: "10000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: verdant-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: verdant-cache
+          type: keyvalue
+          property: connectionString
+      # The site's own origin is accepted automatically. For a custom domain served elsewhere, add
+      # WEB_ORIGIN (comma-separated origins) in the dashboard.
+
+  - type: keyvalue
+    name: verdant-cache
+    region: oregon
+    plan: free
+    ipAllowList: [] # internal connections only
+
+databases:
+  - name: verdant-db
+    region: oregon
+    plan: basic-256mb
+    postgresMajorVersion: "18"
+    databaseName: verdant
+    user: verdant
+    ipAllowList: [] # internal connections only

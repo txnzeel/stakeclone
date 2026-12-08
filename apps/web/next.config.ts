@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
 
 // The browser talks to the API through this same-origin proxy so the session cookie stays
-// first-party and no CORS preflight is needed. Override for other environments.
-const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:4000";
+// first-party and no CORS preflight is needed. API_ORIGIN overrides it; on Render, API_HOSTPORT is the
+// private-network host:port of the API service. Read at build time (rewrites are compiled into the build).
+const API_ORIGIN =
+  process.env.API_ORIGIN ?? (process.env.API_HOSTPORT ? `http://${process.env.API_HOSTPORT}` : "http://localhost:4000");
 
 const nextConfig: NextConfig = {
   // @stakeclone/ui ships TypeScript source; Next compiles it.

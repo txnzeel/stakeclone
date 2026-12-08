@@ -57,6 +57,16 @@ describe('auth', () => {
     expect(res.body.error.code).toBe('BAD_ORIGIN');
   });
 
+  it('accepts the site origin forwarded by the web proxy, and nothing else', async () => {
+    const send = (origin: string, host?: string) => {
+      const t = api.raw().post('/v1/auth/logout').set('Origin', origin);
+      return host ? t.set('X-Forwarded-Host', host) : t;
+    };
+    expect((await send('https://verdant.example', 'verdant.example')).status).toBe(204);
+    expect((await send('https://evil.example', 'verdant.example')).status).toBe(403);
+    expect((await send('https://verdant.example')).status).toBe(403);
+  });
+
   it('registers with a welcome balance, then logs out and back in', async () => {
     const c = credentials();
     const reg = await api.post('/v1/auth/register', { ...c, dateOfBirth: '1990-01-15', acceptTerms: true });
@@ -191,6 +201,24 @@ describe('games', () => {
     expect(verify.status).toBe(200);
     expect(verify.body.serverSeedHash).toBe(round.serverSeedHash);
     expect(verify.body.result).toMatchObject({ roll: round.state.roll });
+  });
+
+  it('plays at a 3% house edge, records it, and still verifies 1%-edge rounds', async () => {
+    const u = await newUser();
+    const res = await api.post('/v1/games/dice', { amount: '1', target: 5000, direction: 'under' }, u.cookie);
+    expect(res.status).toBe(200);
+    // 97 / 50% = 1.94x on a win.
+    if (res.body.status === 'WON') expect(res.body.multiplierBp).toBe(19_400);
+    const detail = (await api.get(`/v1/games/rounds/${res.body.id}`, u.cookie)).body;
+    expect(detail.params.edgeBp).toBe(300);
+
+    const seed = { serverSeed: 'a'.repeat(64), clientSeed: 'edge-check', nonce: 1 };
+    const current = await api.post('/v1/fairness/verify', { game: 'limbo', ...seed, params: { targetBp: 20000 } });
+    const legacy = await api.post('/v1/fairness/verify', { game: 'limbo', ...seed, params: { targetBp: 20000, edgeBp: 100 } });
+    expect(current.body.edgeBp).toBe(300);
+    expect(legacy.body.edgeBp).toBe(100);
+    expect(legacy.body.result.resultBp).toBeGreaterThanOrEqual(current.body.result.resultBp);
+    expect((await api.post('/v1/fairness/verify', { game: 'limbo', ...seed, params: { targetBp: 20000, edgeBp: 5000 } })).status).toBe(400);
   });
 
   it('never accepts a client-chosen outcome', async () => {

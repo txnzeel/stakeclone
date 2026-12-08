@@ -132,25 +132,31 @@ in-process app. Playwright reuses running servers, or starts them itself if none
 
 `render.yaml` is a Render Blueprint for the whole stack:
 
+Everything runs on Render's free plans, so no payment card is needed:
+
 | Service | Type and plan | Notes |
 |---|---|---|
-| `verdant-web` | Web service, Free | The public site. Sleeps after 15 minutes idle; the first request after that takes about a minute |
-| `verdant-api` | Private service, Starter | Not reachable from the internet. The web app proxies `/v1` to it over Render's private network. Runs `prisma migrate deploy` before each deploy |
-| `verdant-db` | PostgreSQL 18, Basic 256 MB | Internal connections only |
+| `verdant-play` | Web service, Free | The public site (`https://verdant-play.onrender.com`). Proxies `/v1` to the API |
+| `verdant-play-api` | Web service, Free | Free services can't receive private-network traffic, so the API has a public URL. It refuses every request without the `PROXY_SECRET` key (403 `DIRECT_ACCESS`), which only the site's server adds (`apps/web/src/proxy.ts`). Health probes stay open. Migrations run in its build command |
+| `verdant-db` | PostgreSQL 18, Free | Internal connections only. **Expires 30 days after creation** unless upgraded to a paid plan |
 | `verdant-cache` | Key Value, Free | Internal only. Holds rate limits and short caches; losing it on restart is harmless |
 
 1. In the Render Dashboard choose **New > Blueprint** and select this GitHub repository.
-2. Review the services and plans, then create them. Render injects the database and cache URLs; no
-   secrets live in the repository.
-3. Open the `verdant-web` URL (`https://<name>.onrender.com`). The API seeds game settings, banners
-   and mock fixtures on first start.
-4. To make an admin, open the `verdant-api` Shell in the dashboard and run
-   `npm run admin:grant -- <username>`.
+2. Review the services and plans, then create them. Render generates `PROXY_SECRET` and injects the
+   database and cache URLs; no secrets live in the repository.
+3. Open `https://verdant-play.onrender.com`. The API seeds game settings, banners and mock fixtures on
+   first start. If Render assigned different URLs (name taken), set `API_ORIGIN` on the site and
+   `WEB_ORIGIN` on the API to the real URLs, then redeploy the site.
 
-Pushes to `main` redeploy automatically. The web app reads `API_HOSTPORT` at build time to set its
-proxy target. Session cookies are `Secure` because `NODE_ENV=production`. State-changing requests
-must come from the site's own origin (checked against the proxy's `X-Forwarded-Host`) or an origin
-listed in `WEB_ORIGIN`.
+Free web services sleep after 15 minutes idle; the first visit after that takes about a minute (both
+the site and the API have to wake). Free services have no dashboard Shell, so `npm run admin:grant`
+can't be run there; upgrade the API to a paid plan for a Shell, or run it from a machine allowed in the
+database's IP allow list.
+
+Pushes to `main` redeploy automatically. The web app reads `API_ORIGIN` at build time to set its proxy
+target. Session cookies are `Secure` because `NODE_ENV=production`. State-changing requests must come
+from an origin listed in `WEB_ORIGIN` or the site's own origin (checked against the proxy's
+`X-Forwarded-Host`). `TRUST_PROXY_HOPS` (default 1) sets how many proxies the API trusts for client IPs.
 
 ## Claude Code setup
 
@@ -178,7 +184,7 @@ listed in `WEB_ORIGIN`.
 - **Plinko** updates the header balance as soon as the server responds, slightly before the ball
   animation lands.
 - The API trusts one proxy hop (`trust proxy 1`) for client IPs, because the web app proxies `/v1`.
-  On Render the API is a private service, so only the web app can reach it. Locally, do not expose
+  On Render the API only serves requests carrying the site's `PROXY_SECRET` key. Locally, do not expose
   port 4000 to other machines: a client calling it directly could spoof `X-Forwarded-For` to sidestep
   per-IP rate limits.
 

@@ -1,0 +1,12 @@
+// Stakeclone database schema.
+// No domain models yet: they are added once the application design is approved.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}

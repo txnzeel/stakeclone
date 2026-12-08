@@ -1,0 +1,44 @@
+name: stakeclone
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    container_name: stakeclone-redis
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  # Optional: containerised PostgreSQL for machines without a local install.
+  # The default dev setup uses the local Windows PostgreSQL 18 service on 5432.
+  # Start with: docker compose --profile docker-db up -d
+  postgres:
+    image: postgres:18-alpine
+    container_name: stakeclone-postgres
+    profiles: ["docker-db"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-stakeclone}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+      POSTGRES_DB: ${POSTGRES_DB:-stakeclone}
+    ports:
+      - "127.0.0.1:${DOCKER_POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  postgres_data:

@@ -1,0 +1,40 @@
+{
+  "name": "stakeclone",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stakeclone: demo-only gaming platform monorepo (no real money).",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=11.0.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "packages/game-engines",
+    "packages/database",
+    "packages/ui",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "build:packages": "npm run build -w @stakeclone/shared -w @stakeclone/game-engines -w @stakeclone/database",
+    "dev:web": "npm run dev -w web",
+    "dev:api": "npm run start:dev -w api",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "playwright test",
+    "infra:up": "docker compose --profile docker-db up -d",
+    "infra:down": "docker compose --profile docker-db down",
+    "db:generate": "npm run generate -w @stakeclone/database",
+    "db:migrate": "npm run migrate:dev -w @stakeclone/database",
+    "health": "node scripts/health-check.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
+  }
+}
